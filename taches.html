@@ -1,0 +1,545 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0f1216">
+<title>Tâches Équipe — Valmorel</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>✅</text></svg>">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+  :root {
+    --bg: #0f1216;
+    --card: #1a1f26;
+    --card2: #222933;
+    --border: #2c3540;
+    --text: #e8ecf1;
+    --muted: #8b93a1;
+    --afaire: #6b7482;
+    --encours: #ff9f1c;
+    --fini: #2ec27e;
+    --danger: #e5484d;
+    --accent: #4da3ff;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  body { min-height: 100vh; padding-bottom: 90px; }
+
+  /* ===== HEADER ===== */
+  header {
+    position: sticky;
+    top: 0;
+    z-index: 50;
+    background: rgba(15,18,22,0.95);
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
+    border-bottom: 1px solid var(--border);
+    padding: 10px 14px 8px;
+    transform: translateZ(0);
+  }
+  .header-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  h1 { font-size: 17px; font-weight: 700; letter-spacing: 0.3px; }
+  h1 span { color: var(--accent); }
+  .me-btn {
+    display: flex; align-items: center; gap: 6px;
+    background: var(--card); border: 1px solid var(--border);
+    color: var(--text); border-radius: 20px; padding: 5px 12px 5px 7px;
+    font-size: 13px; font-weight: 600; cursor: pointer;
+  }
+  .me-dot { width: 12px; height: 12px; border-radius: 50%; flex-shrink: 0; }
+
+  /* date nav */
+  .date-nav { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 8px; }
+  .date-nav button {
+    background: var(--card); border: 1px solid var(--border); color: var(--text);
+    border-radius: 8px; width: 34px; height: 30px; font-size: 15px; cursor: pointer;
+  }
+  .date-label { font-size: 13px; font-weight: 600; color: var(--muted); min-width: 150px; text-align: center; text-transform: capitalize; }
+  .date-label.today { color: var(--text); }
+
+  /* counters */
+  .counters { display: flex; gap: 8px; margin-top: 8px; }
+  .counter {
+    flex: 1; text-align: center; border-radius: 10px; padding: 6px 2px;
+    background: var(--card); border: 1px solid var(--border);
+    font-size: 11px; font-weight: 600; color: var(--muted); cursor: pointer;
+    transition: border-color .15s;
+  }
+  .counter b { display: block; font-size: 18px; margin-bottom: 1px; }
+  .counter.c-afaire b { color: var(--afaire); }
+  .counter.c-encours b { color: var(--encours); }
+  .counter.c-fini b { color: var(--fini); }
+  .counter.active { border-color: var(--accent); color: var(--text); }
+
+  /* person filter */
+  .person-filter { display: flex; gap: 6px; overflow-x: auto; margin-top: 8px; padding-bottom: 2px; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+  .person-filter::-webkit-scrollbar { display: none; }
+  .pchip {
+    display: flex; align-items: center; gap: 5px; flex-shrink: 0;
+    background: var(--card); border: 1px solid var(--border); color: var(--muted);
+    border-radius: 16px; padding: 4px 10px; font-size: 12px; font-weight: 600; cursor: pointer;
+  }
+  .pchip .me-dot { width: 9px; height: 9px; }
+  .pchip.active { border-color: var(--accent); color: var(--text); background: var(--card2); }
+
+  /* ===== TASK LIST ===== */
+  main { padding: 12px 12px 0; max-width: 640px; margin: 0 auto; }
+  .empty { text-align: center; color: var(--muted); padding: 50px 20px; font-size: 14px; line-height: 1.6; }
+  .task {
+    display: flex; align-items: center; gap: 10px;
+    background: var(--card); border: 1px solid var(--border);
+    border-left: 4px solid var(--afaire);
+    border-radius: 12px; padding: 10px 10px 10px 12px; margin-bottom: 8px;
+    transition: opacity .2s;
+  }
+  .task.s-encours { border-left-color: var(--encours); }
+  .task.s-fini { border-left-color: var(--fini); background: rgba(46,194,126,0.07); }
+  .task.s-fini .t-chalet, .task.s-fini .t-tache { opacity: 0.55; }
+  .t-info { flex: 1; min-width: 0; }
+  .t-chalet { font-size: 17px; font-weight: 800; letter-spacing: 0.5px; }
+  .t-tache { font-size: 13px; color: var(--text); margin-top: 1px; }
+  .t-who { display: flex; align-items: center; gap: 5px; font-size: 11.5px; color: var(--muted); margin-top: 3px; font-weight: 600; }
+  .t-who .me-dot { width: 8px; height: 8px; }
+  .status-pill {
+    flex-shrink: 0; border: none; border-radius: 20px;
+    padding: 9px 0; width: 92px; text-align: center;
+    font-size: 12px; font-weight: 800; letter-spacing: 0.4px;
+    cursor: pointer; color: #fff; text-transform: uppercase;
+    transition: transform .1s;
+  }
+  .status-pill:active { transform: scale(0.93); }
+  .status-pill.s-afaire { background: var(--afaire); }
+  .status-pill.s-encours { background: var(--encours); color: #1a1200; }
+  .status-pill.s-fini { background: var(--fini); color: #04220f; }
+  .t-del {
+    flex-shrink: 0; background: none; border: none; color: var(--muted);
+    font-size: 16px; padding: 6px; cursor: pointer; border-radius: 8px;
+  }
+  .t-del:active { color: var(--danger); }
+
+  /* ===== FAB + FORM ===== */
+  .fab {
+    position: fixed; bottom: 20px; right: 18px; z-index: 60;
+    width: 58px; height: 58px; border-radius: 50%;
+    background: var(--accent); color: #fff; border: none;
+    font-size: 30px; font-weight: 300; line-height: 1;
+    box-shadow: 0 4px 16px rgba(77,163,255,0.4); cursor: pointer;
+  }
+  .fab:active { transform: scale(0.92); }
+
+  .overlay {
+    position: fixed; inset: 0; z-index: 100;
+    background: rgba(0,0,0,0.6);
+    display: none; align-items: flex-end; justify-content: center;
+  }
+  .overlay.open { display: flex; }
+  .sheet {
+    background: var(--card); border-radius: 18px 18px 0 0;
+    width: 100%; max-width: 640px; padding: 18px 16px 30px;
+    border-top: 1px solid var(--border);
+    animation: slideUp .2s ease-out;
+  }
+  @keyframes slideUp { from { transform: translateY(40px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+  .sheet h2 { font-size: 16px; margin-bottom: 14px; }
+  .field { margin-bottom: 12px; }
+  .field label { display: block; font-size: 12px; font-weight: 700; color: var(--muted); margin-bottom: 5px; text-transform: uppercase; letter-spacing: 0.5px; }
+  .field input, .field select {
+    width: 100%; background: var(--bg); border: 1px solid var(--border);
+    color: var(--text); border-radius: 10px; padding: 12px; font-size: 16px;
+    -webkit-appearance: none; appearance: none;
+  }
+  .field input:focus, .field select:focus { outline: none; border-color: var(--accent); }
+  .sheet-btns { display: flex; gap: 10px; margin-top: 16px; }
+  .btn {
+    flex: 1; border: none; border-radius: 12px; padding: 14px;
+    font-size: 15px; font-weight: 700; cursor: pointer;
+  }
+  .btn-primary { background: var(--accent); color: #fff; }
+  .btn-ghost { background: var(--card2); color: var(--muted); }
+
+  /* identity picker */
+  .id-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .id-btn {
+    display: flex; flex-direction: column; align-items: center; gap: 6px;
+    background: var(--bg); border: 1px solid var(--border); color: var(--text);
+    border-radius: 12px; padding: 14px 4px; font-size: 13px; font-weight: 600; cursor: pointer;
+  }
+  .id-btn .me-dot { width: 16px; height: 16px; }
+  .id-btn:active { border-color: var(--accent); }
+
+  /* toast + banner */
+  .toast {
+    position: fixed; top: 14px; left: 50%; transform: translateX(-50%);
+    z-index: 200; background: var(--card2); border: 1px solid var(--border);
+    color: var(--text); border-radius: 10px; padding: 10px 18px;
+    font-size: 13px; font-weight: 600; opacity: 0; pointer-events: none;
+    transition: opacity .2s;
+  }
+  .toast.show { opacity: 1; }
+  .config-banner {
+    background: rgba(229,72,77,0.12); border: 1px solid var(--danger);
+    color: #ffb3b5; border-radius: 12px; padding: 14px; margin: 14px 12px 0;
+    font-size: 13px; line-height: 1.6; max-width: 640px;
+  }
+  .config-banner code { background: rgba(0,0,0,0.4); padding: 1px 5px; border-radius: 4px; font-size: 12px; }
+  .sync-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--danger); display: inline-block; margin-right: 4px; }
+  .sync-dot.on { background: var(--fini); }
+  .sync-label { font-size: 10.5px; color: var(--muted); font-weight: 600; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="header-top">
+    <h1>✅ Tâches <span>Équipe</span></h1>
+    <div style="display:flex;align-items:center;gap:8px">
+      <span class="sync-label"><span class="sync-dot" id="syncDot"></span><span id="syncText">hors ligne</span></span>
+      <button class="me-btn" id="meBtn" onclick="openIdentity()">
+        <span class="me-dot" id="meDot" style="background:#666"></span>
+        <span id="meName">Moi ?</span>
+      </button>
+    </div>
+  </div>
+  <div class="date-nav">
+    <button onclick="changeDay(-1)">‹</button>
+    <div class="date-label" id="dateLabel"></div>
+    <button onclick="changeDay(1)">›</button>
+  </div>
+  <div class="counters">
+    <div class="counter c-afaire" id="cntAfaire" onclick="setStatusFilter('afaire')"><b>0</b>À faire</div>
+    <div class="counter c-encours" id="cntEncours" onclick="setStatusFilter('encours')"><b>0</b>En cours</div>
+    <div class="counter c-fini" id="cntFini" onclick="setStatusFilter('fini')"><b>0</b>Fini</div>
+  </div>
+  <div class="person-filter" id="personFilter"></div>
+</header>
+
+<div id="configBanner" class="config-banner" style="display:none">
+  ⚠️ <b>Configuration requise.</b> Ouvre ce fichier et remplace <code>SUPABASE_URL</code> et <code>SUPABASE_ANON_KEY</code> en haut du script par les valeurs de ton projet Supabase (Settings → API). Puis crée la table avec le script SQL fourni.
+</div>
+
+<main id="taskList"></main>
+
+<button class="fab" onclick="openForm()">+</button>
+
+<!-- ===== FORMULAIRE NOUVELLE TÂCHE ===== -->
+<div class="overlay" id="formOverlay" onclick="if(event.target===this)closeForm()">
+  <div class="sheet">
+    <h2>➕ Nouvelle tâche</h2>
+    <div class="field">
+      <label>Chalet</label>
+      <input type="text" id="fChalet" inputmode="numeric" placeholder="ex : 0703" maxlength="6" autocomplete="off">
+    </div>
+    <div class="field">
+      <label>Tâche</label>
+      <select id="fTache"></select>
+    </div>
+    <div class="field">
+      <label>Qui</label>
+      <select id="fQui"></select>
+    </div>
+    <div class="sheet-btns">
+      <button class="btn btn-ghost" onclick="closeForm()">Annuler</button>
+      <button class="btn btn-primary" onclick="createTask()">Créer</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== CHOIX IDENTITÉ ===== -->
+<div class="overlay" id="idOverlay" onclick="if(event.target===this && myName)closeIdentity()">
+  <div class="sheet">
+    <h2>👋 Qui es-tu ?</h2>
+    <div class="id-grid" id="idGrid"></div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+/* ================================================================
+   ⚙️ CONFIGURATION — À MODIFIER ICI
+   ================================================================ */
+
+// 1) Colle ici l'URL et la clé "anon public" de TON projet Supabase
+//    (Dashboard Supabase → Settings → API)
+const SUPABASE_URL = "https://mssuqyadtyyunzvzkiit.supabase.co";
+const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1zc3VxeWFkdHl5dW56dnpraWl0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODMwMDU4MzEsImV4cCI6MjA5ODU4MTgzMX0.xv3ynotRc2i6A2Tx1XMMepvHg24Q4lxjGV2CnT3W6sA";
+
+// 2) L'équipe (nom + couleur). Ajoute / retire / change librement.
+const EQUIPE = [
+  { nom: "Pierre",    couleur: "#4da3ff" },
+  { nom: "Ethan",     couleur: "#ff6b6b" },
+  { nom: "Augustin",  couleur: "#ffd93d" },
+  { nom: "Stéphanie", couleur: "#ff8fd6" },
+  { nom: "Alexis",    couleur: "#6bcB77" },
+  { nom: "Hugo",      couleur: "#c77dff" },
+  { nom: "Tristan",   couleur: "#4dd6c1" },
+  { nom: "Justine",   couleur: "#ffa94d" },
+  { nom: "Arthur",    couleur: "#74c0fc" },
+];
+
+// 3) Les types de tâches proposés dans le formulaire. Modifiable.
+const TACHES = [
+  "Mise à blanc",
+  "Recouche",
+  "PDJ",
+  "Débarrasser",
+  "Mini bar",
+  "Set up teatime",
+  "Apéro",
+  "Autre",
+];
+
+// 4) Nettoyage automatique : les tâches de plus de X jours sont supprimées
+const JOURS_HISTORIQUE = 7;
+
+/* ================================================================
+   FIN DE LA CONFIGURATION — ne rien modifier en dessous
+   ================================================================ */
+
+let sb = null;
+let myName = localStorage.getItem("taches_moi") || null;
+let currentDate = todayStr();
+let tasks = [];
+let statusFilter = null;   // null | afaire | encours | fini
+let personFilterVal = null; // null | nom
+
+const STATUTS = ["afaire", "encours", "fini"];
+const STATUT_LABEL = { afaire: "À faire", encours: "En cours", fini: "Fini" };
+
+function todayStr() {
+  const d = new Date();
+  return d.getFullYear() + "-" + String(d.getMonth()+1).padStart(2,"0") + "-" + String(d.getDate()).padStart(2,"0");
+}
+
+function colorOf(nom) {
+  const p = EQUIPE.find(e => e.nom === nom);
+  return p ? p.couleur : "#8b93a1";
+}
+
+/* ---------- INIT ---------- */
+function init() {
+  buildIdentityGrid();
+  buildFormSelects();
+  buildPersonFilter();
+  renderDate();
+  applyIdentity();
+
+  if (SUPABASE_URL.includes("COLLE") || SUPABASE_ANON_KEY.includes("COLLE")) {
+    document.getElementById("configBanner").style.display = "block";
+    render();
+    return;
+  }
+
+  sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+  setSync(false, "connexion…");
+  loadTasks();
+  subscribeRealtime();
+  cleanupOld();
+
+  if (!myName) openIdentity();
+
+  // recharge quand on revient sur l'app (iPhone : retour depuis veille)
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) loadTasks();
+  });
+}
+
+/* ---------- IDENTITÉ ---------- */
+function buildIdentityGrid() {
+  const g = document.getElementById("idGrid");
+  g.innerHTML = EQUIPE.map(p =>
+    `<button class="id-btn" onclick="chooseIdentity('${p.nom}')">
+       <span class="me-dot" style="background:${p.couleur}"></span>${p.nom}
+     </button>`).join("");
+}
+function chooseIdentity(nom) {
+  myName = nom;
+  localStorage.setItem("taches_moi", nom);
+  applyIdentity();
+  closeIdentity();
+}
+function applyIdentity() {
+  if (!myName) return;
+  document.getElementById("meName").textContent = myName;
+  document.getElementById("meDot").style.background = colorOf(myName);
+}
+function openIdentity() { document.getElementById("idOverlay").classList.add("open"); }
+function closeIdentity() { document.getElementById("idOverlay").classList.remove("open"); }
+
+/* ---------- DATE ---------- */
+function renderDate() {
+  const d = new Date(currentDate + "T12:00:00");
+  const label = d.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" });
+  const el = document.getElementById("dateLabel");
+  el.textContent = currentDate === todayStr() ? "Aujourd'hui — " + label : label;
+  el.classList.toggle("today", currentDate === todayStr());
+}
+function changeDay(delta) {
+  const d = new Date(currentDate + "T12:00:00");
+  d.setDate(d.getDate() + delta);
+  currentDate = d.getFullYear() + "-" + String(d.getMonth()+1).padStart(2,"0") + "-" + String(d.getDate()).padStart(2,"0");
+  renderDate();
+  loadTasks();
+}
+
+/* ---------- FILTRES ---------- */
+function buildPersonFilter() {
+  const f = document.getElementById("personFilter");
+  f.innerHTML = `<button class="pchip active" data-p="" onclick="setPersonFilter(null)">Tous</button>` +
+    EQUIPE.map(p =>
+      `<button class="pchip" data-p="${p.nom}" onclick="setPersonFilter('${p.nom}')">
+         <span class="me-dot" style="background:${p.couleur}"></span>${p.nom}
+       </button>`).join("");
+}
+function setPersonFilter(nom) {
+  personFilterVal = (personFilterVal === nom) ? null : nom;
+  document.querySelectorAll(".pchip").forEach(c =>
+    c.classList.toggle("active", (c.dataset.p || null) === personFilterVal || (!personFilterVal && c.dataset.p === "")));
+  render();
+}
+function setStatusFilter(s) {
+  statusFilter = (statusFilter === s) ? null : s;
+  render();
+}
+
+/* ---------- DONNÉES ---------- */
+async function loadTasks() {
+  if (!sb) return;
+  const { data, error } = await sb.from("taches")
+    .select("*")
+    .eq("date", currentDate)
+    .order("created_at", { ascending: false });
+  if (error) { setSync(false, "erreur"); toast("Erreur de chargement"); return; }
+  tasks = data || [];
+  setSync(true, "synchronisé");
+  render();
+}
+
+async function createTask() {
+  const chalet = document.getElementById("fChalet").value.trim();
+  const tache = document.getElementById("fTache").value;
+  const personne = document.getElementById("fQui").value;
+  if (!chalet) { toast("Indique le numéro du chalet"); return; }
+  if (!sb) { toast("Supabase non configuré"); return; }
+  const { error } = await sb.from("taches").insert({
+    date: currentDate, chalet, tache, personne, statut: "afaire"
+  });
+  if (error) { toast("Erreur : tâche non créée"); return; }
+  closeForm();
+  document.getElementById("fChalet").value = "";
+  toast("Tâche créée ✔");
+  loadTasks();
+}
+
+async function cycleStatus(id) {
+  const t = tasks.find(x => x.id === id);
+  if (!t || !sb) return;
+  const next = STATUTS[(STATUTS.indexOf(t.statut) + 1) % STATUTS.length];
+  t.statut = next; // optimiste : mise à jour immédiate de l'écran
+  render();
+  const { error } = await sb.from("taches").update({ statut: next }).eq("id", id);
+  if (error) { toast("Erreur de synchro"); loadTasks(); }
+}
+
+async function deleteTask(id) {
+  if (!confirm("Supprimer cette tâche ?")) return;
+  if (!sb) return;
+  const { error } = await sb.from("taches").delete().eq("id", id);
+  if (error) { toast("Erreur : non supprimée"); return; }
+  tasks = tasks.filter(t => t.id !== id);
+  render();
+}
+
+async function cleanupOld() {
+  if (!sb) return;
+  const d = new Date();
+  d.setDate(d.getDate() - JOURS_HISTORIQUE);
+  const limit = d.getFullYear() + "-" + String(d.getMonth()+1).padStart(2,"0") + "-" + String(d.getDate()).padStart(2,"0");
+  await sb.from("taches").delete().lt("date", limit);
+}
+
+/* ---------- TEMPS RÉEL ---------- */
+function subscribeRealtime() {
+  sb.channel("taches-live")
+    .on("postgres_changes", { event: "*", schema: "public", table: "taches" }, () => {
+      loadTasks();
+    })
+    .subscribe(status => {
+      if (status === "SUBSCRIBED") setSync(true, "temps réel ⚡");
+    });
+}
+
+function setSync(ok, txt) {
+  document.getElementById("syncDot").classList.toggle("on", ok);
+  document.getElementById("syncText").textContent = txt;
+}
+
+/* ---------- RENDU ---------- */
+function render() {
+  // compteurs (toujours sur l'ensemble du jour)
+  const count = s => tasks.filter(t => t.statut === s).length;
+  document.querySelector("#cntAfaire b").textContent = count("afaire");
+  document.querySelector("#cntEncours b").textContent = count("encours");
+  document.querySelector("#cntFini b").textContent = count("fini");
+  document.getElementById("cntAfaire").classList.toggle("active", statusFilter === "afaire");
+  document.getElementById("cntEncours").classList.toggle("active", statusFilter === "encours");
+  document.getElementById("cntFini").classList.toggle("active", statusFilter === "fini");
+
+  let list = tasks;
+  if (statusFilter) list = list.filter(t => t.statut === statusFilter);
+  if (personFilterVal) list = list.filter(t => t.personne === personFilterVal);
+
+  // tri : en cours d'abord, puis à faire, puis fini ; puis par chalet
+  const ordre = { encours: 0, afaire: 1, fini: 2 };
+  list = [...list].sort((a, b) =>
+    (ordre[a.statut] - ordre[b.statut]) || a.chalet.localeCompare(b.chalet));
+
+  const main = document.getElementById("taskList");
+  if (!list.length) {
+    main.innerHTML = `<div class="empty">Aucune tâche ${statusFilter || personFilterVal ? "avec ces filtres" : "pour ce jour"}.<br>Appuie sur <b>+</b> pour en créer une.</div>`;
+    return;
+  }
+  main.innerHTML = list.map(t => `
+    <div class="task s-${t.statut}">
+      <div class="t-info">
+        <div class="t-chalet">🏠 ${esc(t.chalet)}</div>
+        <div class="t-tache">${esc(t.tache)}</div>
+        <div class="t-who"><span class="me-dot" style="background:${colorOf(t.personne)}"></span>${esc(t.personne)}</div>
+      </div>
+      <button class="status-pill s-${t.statut}" onclick="cycleStatus('${t.id}')">${STATUT_LABEL[t.statut]}</button>
+      <button class="t-del" onclick="deleteTask('${t.id}')">✕</button>
+    </div>`).join("");
+}
+
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
+}
+
+/* ---------- FORMULAIRE ---------- */
+function buildFormSelects() {
+  document.getElementById("fTache").innerHTML = TACHES.map(t => `<option>${t}</option>`).join("");
+  document.getElementById("fQui").innerHTML = EQUIPE.map(p => `<option>${p.nom}</option>`).join("");
+}
+function openForm() {
+  if (myName) document.getElementById("fQui").value = myName;
+  document.getElementById("formOverlay").classList.add("open");
+  setTimeout(() => document.getElementById("fChalet").focus(), 250);
+}
+function closeForm() { document.getElementById("formOverlay").classList.remove("open"); }
+
+/* ---------- TOAST ---------- */
+let toastTimer;
+function toast(msg) {
+  const t = document.getElementById("toast");
+  t.textContent = msg;
+  t.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove("show"), 2200);
+}
+
+init();
+</script>
+</body>
+</html>
